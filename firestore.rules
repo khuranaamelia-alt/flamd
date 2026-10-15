@@ -39,7 +39,29 @@ service cloud.firestore {
       // add/remove their own like.
       allow update: if (isMe(resource.data.userId)
           && request.resource.data.userId == resource.data.userId)
-        || (signedIn() && onlyChanged(['likes']) && onlySelfDelta('likes'));
+        || (signedIn() && onlyChanged(['likes']) && onlySelfDelta('likes'))
+        || (signedIn() && onlyChanged(['commentCount']) && commentCountStep());
+    }
+
+    // commentCount may only move by exactly 1 (add or delete a comment).
+    function commentCountStep() {
+      let before = resource.data.get('commentCount', 0);
+      let after = request.resource.data.commentCount;
+      return after == before + 1 || after == before - 1;
+    }
+
+    match /posts/{postId}/comments/{commentId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 300;
+      // Comment author OR the post owner can delete (moderation).
+      allow delete: if signedIn()
+        && (resource.data.userId == request.auth.uid
+          || get(/databases/$(database)/documents/posts/$(postId)).data.userId == request.auth.uid);
+      allow update: if false;
     }
 
     match /prs/{uid}/records/{exercise} {
