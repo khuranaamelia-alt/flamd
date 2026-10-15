@@ -1,0 +1,50 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isMe(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // Only these fields changed in this update.
+    function onlyChanged(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    // The only entry added to or removed from this array is the caller's own uid.
+    function onlySelfDelta(field) {
+      let before = resource.data.get(field, []).toSet();
+      let after = request.resource.data.get(field, []).toSet();
+      return after.difference(before).union(before.difference(after)).hasOnly([request.auth.uid]);
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create, delete: if isMe(uid);
+      // Owner can edit their own profile. Anyone else may only add/remove
+      // themselves from `followers` (needed for followUser / unfollowUser).
+      allow update: if isMe(uid)
+        || (signedIn() && onlyChanged(['followers']) && onlySelfDelta('followers'));
+    }
+
+    match /posts/{postId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
+      allow delete: if isMe(resource.data.userId);
+      // Owner can edit their post (but not reassign it). Anyone else may only
+      // add/remove their own like.
+      allow update: if (isMe(resource.data.userId)
+          && request.resource.data.userId == resource.data.userId)
+        || (signedIn() && onlyChanged(['likes']) && onlySelfDelta('likes'));
+    }
+
+    match /prs/{uid}/records/{exercise} {
+      allow read: if signedIn();
+      allow write: if isMe(uid);
+    }
+  }
+}
