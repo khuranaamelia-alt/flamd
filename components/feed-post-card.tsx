@@ -1,8 +1,11 @@
 import { Timestamp } from 'firebase/firestore';
-import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, type StyleProp, type TextStyle, View } from 'react-native';
 
+import { CommentsSheet } from '@/components/comments-sheet';
 import { Text } from '@/components/ui/text';
+import { useAuthContext } from '@/contexts/AuthProvider';
+import { likePost, unlikePost } from '@/lib/firestore';
 
 export type FlameMeta = { likes: number; comments: number };
 
@@ -17,6 +20,8 @@ export type PRPost = {
   detail: string;
   previousBest: string;
   meta: FlameMeta;
+  likedBy: string[];
+  commentCount: number;
   leaderboardRank?: string;
 };
 
@@ -30,6 +35,8 @@ export type WorkoutPost = {
   items: { label: string; detail: string }[];
   caption: string;
   meta: FlameMeta;
+  likedBy: string[];
+  commentCount: number;
   leaderboardRank?: string;
   avatarRightText?: string;
 };
@@ -44,6 +51,8 @@ export type CardioPost = {
   distanceKm: number;
   notes: string;
   meta: FlameMeta;
+  likedBy: string[];
+  commentCount: number;
   avatarRightText: string;
 };
 
@@ -55,6 +64,8 @@ export type RestPost = {
   text: string;
   streakText: string;
   meta: FlameMeta;
+  likedBy: string[];
+  commentCount: number;
   avatarRightText?: string;
 };
 
@@ -139,8 +150,10 @@ export function normalizeFirestorePost(
   const id = String(raw.id ?? '');
   const userId = String(raw.userId ?? '');
   const type = raw.type as string | undefined;
-  const likes = Array.isArray(raw.likes) ? raw.likes.length : 0;
-  const meta: FlameMeta = { likes, comments: 0 };
+  const likedBy: string[] = Array.isArray(raw.likes) ? raw.likes : [];
+  const likes = likedBy.length;
+  const commentCount = typeof raw.commentCount === 'number' ? raw.commentCount : 0;
+  const meta: FlameMeta = { likes, comments: commentCount };
   const createdAt = raw.createdAt as Timestamp | undefined;
 
   const author = {
@@ -163,6 +176,8 @@ export function normalizeFirestorePost(
       detail: '',
       previousBest: prev != null ? `Previous best: ${prev}kg` : '',
       meta,
+      likedBy,
+      commentCount,
       leaderboardRank: undefined,
     };
   }
@@ -186,6 +201,8 @@ export function normalizeFirestorePost(
       distanceKm,
       notes,
       meta,
+      likedBy,
+      commentCount,
       avatarRightText,
     };
   }
@@ -212,6 +229,8 @@ export function normalizeFirestorePost(
       items: items.length ? items : [{ label: workoutName, detail: '—' }],
       caption,
       meta,
+      likedBy,
+      commentCount,
       leaderboardRank: undefined,
       avatarRightText: `${streakPrefix(raw)}${formatRelativeTime(createdAt)} · ${workoutName.toLowerCase()}`,
     };
@@ -226,6 +245,8 @@ export function normalizeFirestorePost(
       text: 'Rest day',
       streakText: typeof raw.streakText === 'string' ? raw.streakText : 'streak kept 🔥',
       meta,
+      likedBy,
+      commentCount,
       avatarRightText: `${streakPrefix(raw)}${formatRelativeTime(createdAt)} · rest`,
     };
   }
@@ -266,6 +287,76 @@ function AvatarRow({
   return inner;
 }
 
+function LikeButton({
+  postId,
+  likedBy,
+  textStyle,
+  likedColor = '#FF4B1F',
+}: {
+  postId: string;
+  likedBy: string[];
+  textStyle: StyleProp<TextStyle>;
+  likedColor?: string;
+}) {
+  const { user } = useAuthContext();
+  const uid = user?.uid;
+  const [liked, setLiked] = useState(!!uid && likedBy.includes(uid));
+  const [count, setCount] = useState(likedBy.length);
+
+  const onPress = async () => {
+    if (!uid) return;
+    const prevLiked = liked;
+    const prevCount = count;
+    const nextLiked = !prevLiked;
+    setLiked(nextLiked);
+    setCount(nextLiked ? prevCount + 1 : Math.max(0, prevCount - 1));
+    try {
+      if (nextLiked) await likePost(postId, uid);
+      else await unlikePost(postId, uid);
+    } catch (e) {
+      console.error(e);
+      setLiked(prevLiked);
+      setCount(prevCount);
+    }
+  };
+
+  return (
+    <Pressable onPress={onPress} hitSlop={12}>
+      <Text style={[textStyle, liked ? { color: likedColor } : null]}>🔥 {count}</Text>
+    </Pressable>
+  );
+}
+
+function CommentButton({
+  postId,
+  postOwnerId,
+  initialCount,
+  textStyle,
+}: {
+  postId: string;
+  postOwnerId: string;
+  initialCount: number;
+  textStyle: StyleProp<TextStyle>;
+}) {
+  const [count, setCount] = useState(initialCount);
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <Pressable onPress={() => setOpen(true)} hitSlop={12}>
+        <Text style={textStyle}>💬 {count}</Text>
+      </Pressable>
+      <CommentsSheet
+        visible={open}
+        onClose={() => setOpen(false)}
+        postId={postId}
+        postOwnerId={postOwnerId}
+        onCountChange={(delta) => setCount((c) => Math.max(0, c + delta))}
+      />
+    </>
+  );
+}
+
 export function FeedPostCard({
   post,
   onAuthorPress,
@@ -299,8 +390,18 @@ export function FeedPostCard({
         ) : null}
 
         <View style={styles.metaRow}>
-          <Text style={styles.metaFlame}>🔥 {post.meta.likes}</Text>
-          <Text style={styles.metaCount}>💬 {post.meta.comments}</Text>
+          <LikeButton
+            postId={post.id}
+            likedBy={post.likedBy}
+            textStyle={styles.metaFlame}
+            likedColor="#FFFFFF"
+          />
+          <CommentButton
+            postId={post.id}
+            postOwnerId={post.userId}
+            initialCount={post.commentCount}
+            textStyle={styles.metaFlame}
+          />
         </View>
       </View>
     );
@@ -338,8 +439,13 @@ export function FeedPostCard({
         {post.caption ? <Text style={styles.captionText}>{post.caption}</Text> : null}
 
         <View style={styles.metaRowDark}>
-          <Text style={styles.metaFlameDark}>🔥 {post.meta.likes}</Text>
-          <Text style={styles.metaCountDark}>💬 {post.meta.comments}</Text>
+          <LikeButton postId={post.id} likedBy={post.likedBy} textStyle={styles.metaFlameDark} />
+          <CommentButton
+            postId={post.id}
+            postOwnerId={post.userId}
+            initialCount={post.commentCount}
+            textStyle={styles.metaFlameDark}
+          />
         </View>
       </View>
     );
@@ -364,8 +470,13 @@ export function FeedPostCard({
         {post.notes ? <Text style={styles.captionText}>{post.notes}</Text> : null}
 
         <View style={styles.metaRowDark}>
-          <Text style={styles.metaFlameDark}>🔥 {post.meta.likes}</Text>
-          <Text style={styles.metaCountDark}>💬 {post.meta.comments}</Text>
+          <LikeButton postId={post.id} likedBy={post.likedBy} textStyle={styles.metaFlameDark} />
+          <CommentButton
+            postId={post.id}
+            postOwnerId={post.userId}
+            initialCount={post.commentCount}
+            textStyle={styles.metaFlameDark}
+          />
         </View>
       </View>
     );
@@ -387,8 +498,13 @@ export function FeedPostCard({
       <Text style={styles.restStreak}>{post.streakText}</Text>
 
       <View style={styles.metaRowDark}>
-        <Text style={styles.metaFlameDark}>🔥 {post.meta.likes}</Text>
-        <Text style={styles.metaCountDark}>💬 {post.meta.comments}</Text>
+        <LikeButton postId={post.id} likedBy={post.likedBy} textStyle={styles.metaFlameDark} />
+        <CommentButton
+          postId={post.id}
+          postOwnerId={post.userId}
+          initialCount={post.commentCount}
+          textStyle={styles.metaFlameDark}
+        />
       </View>
     </View>
   );

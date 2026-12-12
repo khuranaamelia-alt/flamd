@@ -7,6 +7,7 @@ import {
   documentId,
   getDoc,
   getDocs,
+  increment,
   limit,
   orderBy,
   query,
@@ -15,6 +16,7 @@ import {
   Timestamp,
   updateDoc,
   where,
+  writeBatch,
   type DocumentData,
   type UpdateData,
 } from 'firebase/firestore';
@@ -383,6 +385,89 @@ export async function unlikePost(postId: string, uid: string): Promise<void> {
     });
   } catch (error) {
     console.error('[firestore:unlikePost]', error);
+    throw error instanceof Error ? error : new Error(String(error));
+  }
+}
+
+export type CommentDocument = {
+  id: string;
+  userId: string;
+  username: string;
+  text: string;
+  createdAt: Timestamp | null;
+};
+
+export async function addComment(
+  postId: string,
+  uid: string,
+  username: string,
+  text: string,
+): Promise<CommentDocument> {
+  try {
+    const trimmed = text.trim();
+    if (!trimmed) {
+      throw new Error('Comment cannot be empty');
+    }
+    if (trimmed.length > 300) {
+      throw new Error('Comment is too long');
+    }
+
+    const batch = writeBatch(db);
+    const commentRef = doc(collection(db, 'posts', postId, 'comments'));
+    batch.set(commentRef, {
+      userId: uid,
+      username,
+      text: trimmed,
+      createdAt: serverTimestamp(),
+    });
+    batch.update(doc(db, 'posts', postId), { commentCount: increment(1) });
+    await batch.commit();
+
+    return {
+      id: commentRef.id,
+      userId: uid,
+      username,
+      text: trimmed,
+      createdAt: null,
+    };
+  } catch (error) {
+    console.error('[firestore:addComment]', error);
+    throw error instanceof Error ? error : new Error(String(error));
+  }
+}
+
+export async function getComments(postId: string): Promise<CommentDocument[]> {
+  try {
+    const q = query(
+      collection(db, 'posts', postId, 'comments'),
+      orderBy('createdAt', 'asc'),
+      limit(100),
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        userId: String(data.userId ?? ''),
+        username: String(data.username ?? 'user'),
+        text: String(data.text ?? ''),
+        createdAt: (data.createdAt as Timestamp | undefined) ?? null,
+      };
+    });
+  } catch (error) {
+    console.error('[firestore:getComments]', error);
+    throw error instanceof Error ? error : new Error(String(error));
+  }
+}
+
+export async function deleteComment(postId: string, commentId: string): Promise<void> {
+  try {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'posts', postId, 'comments', commentId));
+    batch.update(doc(db, 'posts', postId), { commentCount: increment(-1) });
+    await batch.commit();
+  } catch (error) {
+    console.error('[firestore:deleteComment]', error);
     throw error instanceof Error ? error : new Error(String(error));
   }
 }

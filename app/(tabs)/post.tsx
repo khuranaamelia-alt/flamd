@@ -26,6 +26,7 @@ const CARD = '#1A1A1A';
 const ACCENT = '#FF4B1F';
 
 export default function PostScreen() {
+  console.log('[POST SCREEN] component mounted');
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user } = useAuthContext();
@@ -71,6 +72,7 @@ export default function PostScreen() {
         restDayNumber: 2 - restDaysLeft + 1,
         authorStreak: latest?.currentStreak ?? 0,
       });
+      console.log('[POST SCREEN] navigating to', '/(tabs)/');
       router.push('/(tabs)/' as any);
     } catch {
       Alert.alert('Error', 'Could not post rest day. Try again.');
@@ -81,8 +83,10 @@ export default function PostScreen() {
 
   const onCancel = useCallback(() => {
     if (router.canGoBack()) {
+      console.log('[POST SCREEN] navigating to', 'back');
       router.back();
     } else {
+      console.log('[POST SCREEN] navigating to', '/');
       router.replace('/');
     }
   }, [router]);
@@ -141,7 +145,10 @@ export default function PostScreen() {
           <TouchableOpacity
             style={[styles.typeCard, styles.weightsCard]}
             activeOpacity={0.85}
-            onPress={() => router.push('/log-workout')}>
+            onPress={() => {
+              console.log('[POST SCREEN] navigating to', '/log-workout');
+              router.push('/log-workout');
+            }}>
             <View style={styles.weightsIconBox}>
               <Text style={styles.weightsEmoji}>💪</Text>
             </View>
@@ -155,7 +162,10 @@ export default function PostScreen() {
           <TouchableOpacity
             style={[styles.typeCard, styles.cardioCard]}
             activeOpacity={0.85}
-            onPress={() => router.push('/log-cardio')}>
+            onPress={() => {
+              console.log('[POST SCREEN] navigating to', '/log-cardio');
+              router.push('/log-cardio');
+            }}>
             <View style={styles.cardioIconBox}>
               <Text style={styles.cardioEmoji}>🏃</Text>
             </View>
@@ -185,7 +195,10 @@ export default function PostScreen() {
           <TouchableOpacity
             style={styles.typeCard}
             activeOpacity={0.85}
-            onPress={() => router.push('/log-pr')}>
+            onPress={() => {
+              console.log('[POST SCREEN] navigating to', '/log-pr');
+              router.push('/log-pr');
+            }}>
             <View style={styles.prIconBox}>
               <Text style={styles.prEmoji}>🏆</Text>
             </View>

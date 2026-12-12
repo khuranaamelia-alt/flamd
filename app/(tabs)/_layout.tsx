@@ -77,12 +77,13 @@ export default function TabLayout() {
       />
       <Tabs.Screen
         name="plus"
-        listeners={{
+        listeners={({ navigation }) => ({
           tabPress: (e) => {
             e.preventDefault();
-            router.push('/(tabs)/post');
+            console.log('[PLUS] tab pressed, going to post');
+            (navigation as any).navigate('post');
           },
-        }}
+        })}
         options={{
           title: 'Create',
           tabBarLabel: '',
@@ -96,7 +97,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="post"
         options={{
-          href: null,
+          tabBarItemStyle: { display: 'none' },
         }}
       />
       <Tabs.Screen
