@@ -156,9 +156,6 @@ export default function HomeScreen() {
           </View>
 
           <View style={styles.topIcons}>
-            <TouchableOpacity style={styles.iconBtn} onPress={() => {}}>
-              <MaterialIcons name="notifications" size={20} color={COLORS.text} />
-            </TouchableOpacity>
             <TouchableOpacity style={styles.iconBtn} onPress={() => router.push('/search' as any)}>
               <MaterialIcons name="search" size={20} color={COLORS.text} />
             </TouchableOpacity>

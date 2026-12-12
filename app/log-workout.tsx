@@ -163,53 +163,8 @@ export default function LogWorkoutScreen() {
   const parseWorkoutWithAI = useCallback(async (spokenText: string) => {
     setParsingVoice(true);
     try {
-      const preprocessSpeech = (text: string): string => {
-        return text
-          // Fix common speech-to-text mistakes
-          .replace(/wraps/gi, 'reps')
-          .replace(/wrap/gi, 'rep')
-          .replace(/sets of raps/gi, 'sets reps')
-          // Convert word numbers to digits
-          .replace(/\bone\b/gi, '1')
-          .replace(/\btwo\b/gi, '2')
-          .replace(/\bthree\b/gi, '3')
-          .replace(/\bfour\b/gi, '4')
-          .replace(/\bfive\b/gi, '5')
-          .replace(/\bsix\b/gi, '6')
-          .replace(/\bseven\b/gi, '7')
-          .replace(/\beight\b/gi, '8')
-          .replace(/\bnine\b/gi, '9')
-          .replace(/\bten\b/gi, '10')
-          .replace(/\beleven\b/gi, '11')
-          .replace(/\btwelve\b/gi, '12')
-          .replace(/\bthirteen\b/gi, '13')
-          .replace(/\bfourteen\b/gi, '14')
-          .replace(/\bfifteen\b/gi, '15')
-          .replace(/\bsixteen\b/gi, '16')
-          .replace(/\bseventeen\b/gi, '17')
-          .replace(/\beighteen\b/gi, '18')
-          .replace(/\bnineteen\b/gi, '19')
-          .replace(/\btwenty\b/gi, '20')
-          .replace(/\bthirty\b/gi, '30')
-          .replace(/\bforty\b/gi, '40')
-          .replace(/\bfifty\b/gi, '50')
-          .replace(/\bsixty\b/gi, '60')
-          .replace(/\bseventy\b/gi, '70')
-          .replace(/\beighty\b/gi, '80')
-          .replace(/\bninety\b/gi, '90')
-          .replace(/\bone hundred\b/gi, '100')
-          .replace(/\bone twenty\b/gi, '120')
-          .replace(/\bone fifty\b/gi, '150')
-          .replace(/\btwo hundred\b/gi, '200')
-          // Fix kilos/kilograms
-          .replace(/kilograms/gi, 'kg')
-          .replace(/kilos/gi, 'kg')
-          .replace(/kilo/gi, 'kg')
-          .replace(/pounds/gi, 'lbs');
-      };
-
-      const processedText = preprocessSpeech(spokenText);
-      console.log('Processed text:', processedText);
+      const processedText = spokenText;
+      console.log('Spoken text:', processedText);
       console.log('API key exists:', !!process.env.EXPO_PUBLIC_ANTHROPIC_API_KEY);
       const response = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
@@ -217,6 +172,7 @@ export default function LogWorkoutScreen() {
           'Content-Type': 'application/json',
           'x-api-key': process.env.EXPO_PUBLIC_ANTHROPIC_API_KEY ?? '',
           'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true',
         },
         body: JSON.stringify({
           model: 'claude-haiku-4-5-20251001',
@@ -247,7 +203,7 @@ Rules:
 - If someone mentions just an exercise with no sets/reps, create 1 empty set for it
 - All weights should be in kg - if someone says pounds convert to kg (divide by 2.2)
 - Mark all sets as done: true
-- The input has already been preprocessed to convert word numbers to digits and fix common speech errors. Parse it as accurately as possible.
+- Spoken input may contain speech-to-text errors. 'wraps' or 'raps' almost always means 'reps'. Word numbers like 'one hundred' or 'thirty' mean 100 and 30. 'kilos' means kg.
 
 Return ONLY a raw JSON object, no markdown, no backticks, no explanation:
 {
@@ -265,8 +221,12 @@ Return ONLY a raw JSON object, no markdown, no backticks, no explanation:
           ],
         }),
       });
-      const data = (await response.json()) as { content?: { text?: string }[] };
       console.log('API status:', response.status);
+      if (!response.ok) {
+        const errText = await response.text();
+        throw new Error(`Anthropic API ${response.status}: ${errText}`);
+      }
+      const data = (await response.json()) as { content?: { text?: string }[] };
       console.log('API response:', JSON.stringify(data));
       const raw = data.content?.[0]?.text ?? '';
       console.log('Raw text:', raw);
@@ -303,7 +263,8 @@ Return ONLY a raw JSON object, no markdown, no backticks, no explanation:
           setVoiceSuccess(false);
         }, 3000);
       }
-    } catch {
+    } catch (e) {
+      console.error('[parseWorkout] failed:', e);
       Alert.alert(
         'Could not parse workout',
         'Try a clearer description or add exercises manually',
