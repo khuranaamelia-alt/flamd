@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -170,13 +171,10 @@ export default function SettingsScreen() {
           <SettingRow
             icon="shield"
             label="Privacy policy"
-            sublabel="flamd.app/privacy"
-          />
-          <View style={styles.divider} />
-          <SettingRow
-            icon="description"
-            label="Terms of service"
-            sublabel="flamd.app/terms"
+            sublabel="Tap to read"
+            onPress={() => {
+              void Linking.openURL('https://khuranaamelia-alt.github.io/flamd/privacy.html');
+            }}
           />
         </View>
 
