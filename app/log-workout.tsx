@@ -25,6 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '@/components/ui/text';
 import { useAuthContext } from '@/contexts/AuthProvider';
 import { createPost, getUser, updateStreak, updateUser } from '@/lib/firestore';
+import { auth } from '@/lib/firebase';
 import { transcribeAudio } from '@/lib/whisper';
 
 export const options = { headerShown: false };
@@ -42,6 +43,8 @@ const EXERCISE_EMOJIS = ['🏋️', '💪'];
 function newId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
+
+const PARSE_URL = 'https://flamd-parse.flamd.workers.dev';
 
 export default function LogWorkoutScreen() {
   const router = useRouter();
@@ -165,61 +168,15 @@ export default function LogWorkoutScreen() {
     try {
       const processedText = spokenText;
       console.log('Spoken text:', processedText);
-      console.log('API key exists:', !!process.env.EXPO_PUBLIC_ANTHROPIC_API_KEY);
-      const response = await fetch('https://api.anthropic.com/v1/messages', {
+      const idToken = await auth.currentUser?.getIdToken();
+      if (!idToken) throw new Error('Not signed in');
+      const response = await fetch(PARSE_URL, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-api-key': process.env.EXPO_PUBLIC_ANTHROPIC_API_KEY ?? '',
-          'anthropic-version': '2023-06-01',
-          'anthropic-dangerous-direct-browser-access': 'true',
+          Authorization: `Bearer ${idToken}`,
         },
-        body: JSON.stringify({
-          model: 'claude-haiku-4-5-20251001',
-          max_tokens: 1000,
-          messages: [
-            {
-              role: 'user',
-              content: `You are an expert fitness AI that converts natural spoken workout descriptions into structured data. People speak casually and inconsistently - your job is to understand their intent no matter how they phrase it.
-
-Input: "${processedText}"
-
-Examples of what people might say and how to parse them:
-- 'did bench today, 4 sets, started at 80 went up to 100, all 8 reps' -> bench press, 4 sets varying weights
-- 'chest and tris, bench was 100 for like 5 sets of 8, then some tricep pushdowns 3 sets 12 reps 35 kilos' -> two exercises
-- 'squat 5x5 at 120' -> squat, 5 sets of 5 reps at 120kg
-- 'did legs, squats 4 sets then rdl 3 sets 80kg 10 reps, finished with leg press' -> 3 exercises
-- 'bench press hundred kg eight reps four sets' -> bench press 4 sets 100kg 8 reps
-- 'pullups 3 sets to failure' -> pullups 3 sets, reps empty
-- 'morning workout - overhead press 60kg 4x8, lateral raises 15kg 3x12, face pulls 3x15' -> 3 exercises
-
-Rules:
-- NxM format means N sets of M reps (e.g. 4x8 = 4 sets 8 reps, 5x5 = 5 sets 5 reps)
-- If someone says 'to failure' or doesn't mention reps, use empty string for reps
-- If no weight mentioned, use empty string for kg
-- Understand common exercise nicknames: OHP = overhead press, RDL = romanian deadlift, DB = dumbbell, BB = barbell
-- If weight varies across sets (e.g. 'went up from 80 to 100') create sets with different weights
-- Extract a workout name if mentioned (e.g. 'chest day', 'leg day', 'push day')
-- If someone mentions just an exercise with no sets/reps, create 1 empty set for it
-- All weights should be in kg - if someone says pounds convert to kg (divide by 2.2)
-- Mark all sets as done: true
-- Spoken input may contain speech-to-text errors. 'wraps' or 'raps' almost always means 'reps'. Word numbers like 'one hundred' or 'thirty' mean 100 and 30. 'kilos' means kg.
-
-Return ONLY a raw JSON object, no markdown, no backticks, no explanation:
-{
-  "workoutName": "extracted name or empty string",
-  "exercises": [
-    {
-      "name": "full exercise name",
-      "sets": [
-        { "kg": "weight as string", "reps": "reps as string", "done": true }
-      ]
-    }
-  ]
-}`,
-            },
-          ],
-        }),
+        body: JSON.stringify({ text: processedText }),
       });
       console.log('API status:', response.status);
       if (!response.ok) {
