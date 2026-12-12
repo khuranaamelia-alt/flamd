@@ -538,42 +538,24 @@ Return ONLY a raw JSON object, no markdown, no backticks, no explanation:
       </Modal>
 
       <Modal visible={parseModalOpen} transparent animationType="fade">
-        <View style={styles.modalBackdrop}>
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={styles.parseModalCard}>
-            <Text style={styles.modalTitle}>Log with voice 🎤</Text>
+            <Text style={styles.modalTitle}>Describe your workout</Text>
 
-            {/* Mic button */}
-            <View style={styles.micZone}>
-              {transcribing ? (
-                <View style={styles.micBtnLarge}>
-                  <ActivityIndicator color="#FFFFFF" size="large" />
-                </View>
-              ) : (
-                <Pressable
-                  style={[styles.micBtnLarge, isRecording ? styles.micBtnRecording : styles.micBtnIdle]}
-                  onPress={isRecording ? stopRecordingAndTranscribe : startRecording}
-                  disabled={parsingVoice}>
-                  <Text style={styles.micBtnIcon}>🎤</Text>
-                </Pressable>
-              )}
-              <Text style={styles.micHint}>
-                {transcribing
-                  ? 'Transcribing...'
-                  : isRecording
-                  ? 'Tap to stop recording'
-                  : workoutDescription
-                  ? 'Re-record to redo'
-                  : 'Tap to start recording'}
-              </Text>
-            </View>
+            <Text style={[styles.micHint, { marginBottom: 10 }]}>
+              Tip: tap the 🎤 on your keyboard and just say your workout
+            </Text>
 
             {/* Transcript / manual input */}
             <TextInput
               value={workoutDescription}
               onChangeText={setWorkoutDescription}
-              placeholder="Or type your workout... e.g. bench 4x8 100kg, squat 3x5 120kg"
+              placeholder="e.g. bench 4x8 100kg, squat 3x5 120kg"
               placeholderTextColor="#555555"
               multiline
+              autoFocus
               textAlignVertical="top"
               editable={!parsingVoice && !isRecording && !transcribing}
               style={styles.parseModalInput}
@@ -609,7 +591,7 @@ Return ONLY a raw JSON object, no markdown, no backticks, no explanation:
               <Text style={styles.parseModalCancelText}>Cancel</Text>
             </Pressable>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </KeyboardAvoidingView>
   );

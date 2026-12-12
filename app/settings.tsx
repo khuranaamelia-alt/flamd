@@ -1,10 +1,12 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { EmailAuthProvider, deleteUser, reauthenticateWithCredential } from 'firebase/auth';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Linking,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,6 +17,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/ui/text';
 import { useAuthContext } from '@/contexts/AuthProvider';
+import { auth } from '@/lib/firebase';
+import { deleteUserData } from '@/lib/firestore';
 
 export const options = { headerShown: false };
 
@@ -63,6 +67,7 @@ export default function SettingsScreen() {
   const { user, signOutUser } = useAuthContext();
   const [notifications, setNotifications] = useState(true);
   const [signingOut, setSigningOut] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const handleSignOut = () => {
     Alert.alert('Sign out', 'Are you sure you want to sign out?', [
@@ -82,6 +87,60 @@ export default function SettingsScreen() {
         },
       },
     ]);
+  };
+
+  const runDelete = async (password: string) => {
+    const current = auth.currentUser;
+    if (!current || !current.email) return;
+    setDeleting(true);
+    try {
+      await reauthenticateWithCredential(
+        current,
+        EmailAuthProvider.credential(current.email, password),
+      );
+      await deleteUserData(current.uid);
+      await deleteUser(current);
+      // Auth state change sends the user back to login automatically.
+    } catch (e) {
+      console.error('[deleteAccount] failed:', e);
+      const code = (e as { code?: string })?.code ?? '';
+      const wrongPw = code === 'auth/wrong-password' || code === 'auth/invalid-credential';
+      Alert.alert(
+        wrongPw ? 'Wrong password' : 'Could not delete account',
+        wrongPw ? 'Check your password and try again.' : 'Something went wrong. Try again in a minute.',
+      );
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      'Delete account?',
+      'This permanently deletes your profile, posts, streak and PRs. It cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            if (Platform.OS !== 'ios') {
+              Alert.alert('Not available here', 'Email us to delete your account.');
+              return;
+            }
+            Alert.prompt(
+              'Confirm your password',
+              'Enter your password to delete your account.',
+              [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Delete forever', style: 'destructive', onPress: (pw?: string) => void runDelete(pw ?? '') },
+              ],
+              'secure-text',
+            );
+          },
+        },
+      ],
+    );
   };
 
   return (
@@ -193,6 +252,22 @@ export default function SettingsScreen() {
                   <MaterialIcons name="logout" size={18} color={ACCENT} />
                 </View>
                 <Text style={styles.signOutText}>Sign out</Text>
+              </>
+            )}
+          </Pressable>
+          <View style={styles.divider} />
+          <Pressable
+            style={({ pressed }) => [styles.signOutRow, pressed ? styles.rowPressed : null]}
+            onPress={handleDeleteAccount}
+            disabled={deleting}>
+            {deleting ? (
+              <ActivityIndicator color={ACCENT} size="small" />
+            ) : (
+              <>
+                <View style={styles.rowIconDanger}>
+                  <MaterialIcons name="delete-forever" size={18} color={ACCENT} />
+                </View>
+                <Text style={styles.signOutText}>Delete account</Text>
               </>
             )}
           </Pressable>

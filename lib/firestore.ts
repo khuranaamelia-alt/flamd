@@ -3,6 +3,7 @@ import {
   arrayRemove,
   arrayUnion,
   collection,
+  deleteDoc,
   doc,
   documentId,
   getDoc,
@@ -656,4 +657,21 @@ export async function notifyGetFlamd(newLeaderUid: string, displacedUid: string)
   } catch (e) {
     console.error('[firestore:notifyGetFlamd]', e);
   }
+}
+
+
+/**
+ * Deletes everything we store for a user: their posts (and those posts'
+ * comments), PR records, and profile doc. Call before deleting the Auth user.
+ */
+export async function deleteUserData(uid: string): Promise<void> {
+  const postsSnap = await getDocs(query(collection(db, 'posts'), where('userId', '==', uid)));
+  for (const p of postsSnap.docs) {
+    const commentsSnap = await getDocs(collection(db, 'posts', p.id, 'comments'));
+    await Promise.all(commentsSnap.docs.map((c) => deleteDoc(c.ref)));
+    await deleteDoc(p.ref);
+  }
+  const prsSnap = await getDocs(collection(db, 'prs', uid, 'records'));
+  await Promise.all(prsSnap.docs.map((d) => deleteDoc(d.ref)));
+  await deleteDoc(doc(db, 'users', uid));
 }
